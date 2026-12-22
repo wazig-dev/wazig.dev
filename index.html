@@ -11,17 +11,21 @@
     main { max-width: 40rem; margin: 10vh auto; padding: 1.5rem; }
     h1 { font-size: 3rem; line-height: 1.1; }
     ul { padding-inline-start: 1.5rem; }
+    pre { overflow-x: auto; padding: 1rem; border: 1px solid; border-radius: 0.5rem; font-size: 0.9rem; }
   </style>
 </head>
 <body>
   <main>
     <h1>Wazig</h1>
     <p>Wazig is an independent fork of the Zig compiler focused on WebAssembly. It is not affiliated with the upstream Zig project or the Zig Software Foundation.</p>
-    <p>This site is under construction. For now, start here:</p>
+    <p><a href="https://github.com/wazig-dev/wazig/releases/tag/v1.0.0-beta.1">Version 1.0.0-beta.1</a> is the first beta. It is based on Zig 0.17.1. Install it with <a href="https://github.com/cataggar/ghr">ghr</a> and <a href="https://wasmtime.dev/">Wasmtime</a> 52:</p>
+    <pre><code>ghr install wazig-dev/wazig/wazig.tar.zst@v1.0.0-beta.1</code></pre>
+    <p>Native compilers for Linux, macOS, and Windows are in the same release.</p>
     <ul>
-      <li><a href="https://github.com/wazig-dev/wazig">Compiler repository</a></li>
-      <li><a href="https://github.com/wazig-dev/wazig/blob/main/doc/installation.md">Installation documentation</a></li>
-      <li><a href="https://github.com/wazig-dev/wazig/releases">Wazig releases</a> and <a href="https://github.com/cataggar/zig/releases">historical builds</a></li>
+      <li><a href="https://github.com/wazig-dev/wazig/blob/main/doc/installation.md">Installation guide</a></li>
+      <li><a href="https://github.com/wazig-dev/wazig">Source code</a></li>
+      <li><a href="https://github.com/wazig-dev/wazig/issues">Report a problem</a></li>
+      <li><a href="https://github.com/wazig-dev/wazig/security/policy">Security policy</a></li>
     </ul>
   </main>
 </body>
