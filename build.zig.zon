@@ -1,0 +1,14 @@
+.{
+    .name = .wazig_dev,
+    .version = "0.1.0",
+    .fingerprint = 0x5f2757dea3d71832,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        // The revision ghr's website uses.
+        .merjs = .{
+            .url = "git+https://github.com/cataggar/merjs.git#545eaa7fce35b994b7116ca95a523314ffe2e3c7",
+            .hash = "merjs-0.2.54-qL9Lkv_YYgDgs3s3tmPQr1Rlq92OVlLXlP3brccJ-oEb",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "app", "components", "demo", "public", "tools", "web", "wit" },
+}
