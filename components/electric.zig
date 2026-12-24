@@ -206,16 +206,15 @@ const Path = struct {
 };
 
 const Kind = enum {
-    /// The steady light around a letter.
-    tube,
     /// A bolt that follows a letter.
     arc,
     /// A thin bolt that leaves one.
     branch,
 };
 
-/// Draws one moment of the discharge into `out`, which has a method
-/// `segment(from, to, kind, energy)`.
+/// Draws one moment of the discharge into `out`, which has two methods:
+/// `segment(from, to, kind, energy)`, and `glow(place, points)` for the steady
+/// light around a letter.
 fn strike(s: Settings, out: anytype) void {
     const place: Placement = .of(s.size);
     var nearest: [3]Near = @splat(.{});
@@ -226,7 +225,7 @@ fn strike(s: Settings, out: anytype) void {
             const path: Path = .of(stroke, x);
             const id: u32 = @intCast(letter_index * 16 + stroke_index);
             const points = path.points[0..path.len];
-            for (points[0 .. points.len - 1], points[1..]) |a, b| out.segment(place.at(a), place.at(b), .tube, 1);
+            out.glow(place, points);
             for (0..s.arcs) |arc| bolt(s, place, points, id * 8 + @as(u32, @intCast(arc)), arc, out);
             branches(s, place, points, id, out);
             if (s.pointer) |pointer| for (points, 0..) |p, i| {
@@ -354,17 +353,32 @@ const Canvas = struct {
         c.add(.line(a[0], a[1], b[0], b[1], width, color));
     }
 
+    /// Wide lines over one another. The wider they are, the longer their
+    /// pieces: it looks the same, and is much less to draw.
+    fn glow(c: *Canvas, place: Placement, points: []const Vec) void {
+        const s = c.settings;
+        const Layer = struct { width: f32, opacity: f32, step: usize };
+        for ([_]Layer{
+            .{ .width = 0.80, .opacity = 0.06, .step = 7 },
+            .{ .width = 0.56, .opacity = 0.08, .step = 5 },
+            .{ .width = 0.36, .opacity = 0.12, .step = 3 },
+            .{ .width = 0.18, .opacity = 0.22, .step = 2 },
+        }) |layer| {
+            const width = layer.width * place.scale * (0.35 + 0.65 * s.glow);
+            var i: usize = 0;
+            while (i + 1 < points.len) : (i += layer.step) {
+                const a = place.at(points[i]);
+                const b = place.at(points[@min(i + layer.step, points.len - 1)]);
+                c.line(a, b, width, sdk.hsvLinear(s.hue, 0.9, 1, overlap(layer.opacity * s.glow, width, length(b - a))));
+            }
+        }
+    }
+
     fn segment(c: *Canvas, a: Vec, b: Vec, kind: Kind, energy: f32) void {
         const s = c.settings;
         const scale = Placement.of(s.size).scale;
         const piece = length(b - a);
         switch (kind) {
-            .tube => {
-                for ([_][2]f32{ .{ 0.80, 0.06 }, .{ 0.56, 0.08 }, .{ 0.36, 0.12 }, .{ 0.18, 0.22 } }) |layer| {
-                    const width = layer[0] * scale * (0.35 + 0.65 * s.glow);
-                    c.line(a, b, width, sdk.hsvLinear(s.hue, 0.9, 1, overlap(layer[1] * s.glow, width, piece)));
-                }
-            },
             .arc => {
                 const width = 0.05 * scale;
                 c.line(a, b, width, sdk.hsvLinear(s.hue + 0.02, 0.75, 1, overlap(0.34 * energy, width, piece)));
@@ -398,12 +412,18 @@ const Light = struct {
     energy: []f32,
     radius: f32,
 
+    fn glow(l: *Light, place: Placement, points: []const Vec) void {
+        for (points[0 .. points.len - 1], points[1..]) |a, b| l.add(place.at(a), place.at(b), 0.05);
+    }
+
     fn segment(l: *Light, a: Vec, b: Vec, kind: Kind, energy: f32) void {
-        const strength = energy * @as(f32, switch (kind) {
-            .tube => 0.05,
+        l.add(a, b, energy * @as(f32, switch (kind) {
             .arc => 0.16,
             .branch => 0.08,
-        });
+        }));
+    }
+
+    fn add(l: *Light, a: Vec, b: Vec, strength: f32) void {
         const low = @max(@min(a, b) - @as(Vec, @splat(l.radius)), @as(Vec, @splat(0)));
         const limit: Vec = .{ @floatFromInt(l.width), @floatFromInt(l.height) };
         const high = @min(@max(a, b) + @as(Vec, @splat(l.radius)), limit);

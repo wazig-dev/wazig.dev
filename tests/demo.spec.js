@@ -6,8 +6,8 @@ const site = new URL("../zig-out/site/", import.meta.url);
 const component = (name) => readFileSync(new URL(`components/${name}.wasm`, site));
 const fixture = (name) => readFileSync(new URL(`../zig-out/tests/${name}.wasm`, import.meta.url));
 
-// Without a GPU, as in CI, a frame can take half a second.
-const patience = process.env.CI ? 60_000 : 15_000;
+// CI has no GPU, and few cores.
+const patience = process.env.CI ? 45_000 : 15_000;
 
 const state = (page) => page.evaluate(() => window.wazigDemo.state());
 
