@@ -1,0 +1,111 @@
+/// A visual component: it says what it is, then draws one frame at a time.
+/// The types are those of `knots:visual@0.1.0`, so the site runs both.
+package wazig:visual@0.1.0;
+
+interface types {
+    enum output-kind {
+        vector-scene,
+        pixel-buffer,
+    }
+
+    enum role {
+        generator,
+        effect,
+    }
+
+    /// A slider. Its value arrives in `frame-context.params`, in order.
+    record param-spec {
+        name: string,
+        min-val: f32,
+        max-val: f32,
+        default-val: f32,
+        step: f32,
+    }
+
+    record component-info {
+        id: string,
+        title: string,
+        summary: string,
+        role: role,
+        preferred-output: output-kind,
+        params: list<param-spec>,
+    }
+
+    record frame-context {
+        time-sec: f32,
+        delta-sec: f32,
+        width: u32,
+        height: u32,
+        pointer-x: f32,
+        pointer-y: f32,
+        pointer-down: bool,
+        params: list<f32>,
+    }
+
+    /// Which fields a shape uses:
+    /// - fill-rect: x0 y0 the corner, x1 y1 the size
+    /// - stroke-rect: the same, and radius-or-width the line's width
+    /// - fill-circle: x0 y0 the center, radius-or-width the radius
+    /// - stroke-circle: x0 y0 the center, x1 the radius, radius-or-width the line's width
+    /// - line-seg: x0 y0 to x1 y1, radius-or-width the line's width
+    /// - fill-triangle: x0 y0, x1 y1, x2 y2
+    enum shape-tag {
+        fill-rect,
+        stroke-rect,
+        fill-circle,
+        stroke-circle,
+        line-seg,
+        fill-triangle,
+    }
+
+    /// Colors are linear light, not premultiplied.
+    record draw-shape {
+        tag: shape-tag,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        radius-or-width: f32,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    }
+
+    /// 8-bit sRGB, not premultiplied.
+    record pixel-frame {
+        width: u32,
+        height: u32,
+        rgba: list<u8>,
+    }
+}
+
+/// What an effect draws from: the generator below it.
+interface upstream {
+    use types.{frame-context, draw-shape, pixel-frame};
+
+    render-vector: func(ctx: frame-context) -> list<draw-shape>;
+    render-pixels: func(ctx: frame-context) -> pixel-frame;
+}
+
+interface source {
+    use types.{component-info, frame-context, draw-shape, pixel-frame};
+
+    describe: func() -> component-info;
+    render-vector: func(ctx: frame-context) -> list<draw-shape>;
+    render-pixels: func(ctx: frame-context) -> pixel-frame;
+}
+
+/// Draws on its own.
+world visual-generator {
+    export source;
+}
+
+/// Changes what another component draws. It gets its own params first, then
+/// those of the component below it.
+world visual-effect {
+    import upstream;
+    export source;
+}

@@ -1,0 +1,7 @@
+// Components from GHCR that the site keeps a copy of, because GHCR does not
+// let web pages download from it. `just mirror` downloads them.
+//
+//     .{ .name = "ghcr.io/owner/component", .tag = "1.0", .digest = "sha256:…" },
+//
+// The digest is the manifest's: `oras resolve ghcr.io/owner/component:1.0`.
+.{}

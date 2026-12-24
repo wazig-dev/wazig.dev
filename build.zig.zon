@@ -9,6 +9,10 @@
             .url = "git+https://github.com/cataggar/merjs.git#545eaa7fce35b994b7116ca95a523314ffe2e3c7",
             .hash = "merjs-0.2.54-qL9Lkv_YYgDgs3s3tmPQr1Rlq92OVlLXlP3brccJ-oEb",
         },
+        .nanoui = .{
+            .url = "git+https://github.com/cataggar/nanoui#c5ba6abe6fb076de96455f1e34ce6599e25fe121",
+            .hash = "nanoui-0.14.10-we0KMclxbgBfDr_8OyZHkifrJK3mkjk4XIRDwBbp3Xlr",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "app", "components", "demo", "public", "tools", "web", "wit" },
 }

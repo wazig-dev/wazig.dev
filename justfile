@@ -21,6 +21,15 @@ build *args: _wazig
 serve: _wazig
     "{{ wazig }}" build serve -- --port {{ port }}
 
+# Build wazigi for browsers into .compiler, so that the page can compile
+compiler: _wazig
+    WAZIG="{{ wazig }}" sh scripts/build-compiler.sh {{ wazig_version }}
+
+# Download the components of components/registry.zon into .oci
+mirror: _wazig
+    rm -rf .oci
+    "{{ wazig }}" build mirror -- .oci
+
 # Run the unit tests and the script tests
 test: _wazig
     "{{ wazig }}" build test --summary failures
@@ -34,11 +43,11 @@ no-python:
 # Check formatting and the repository's rules
 check: _wazig
     sh scripts/check.sh
-    "{{ wazig }}" fmt --check build.zig build.zig.zon app tools
+    "{{ wazig }}" fmt --check build.zig build.zig.zon app components demo tools
 
 # Format the Zig source
 fmt: _wazig
-    "{{ wazig }}" fmt build.zig build.zig.zon app tools
+    "{{ wazig }}" fmt build.zig build.zig.zon app components demo tools
 
 # Publish zig-out/site: `just publish production zig-out/site`
 publish +args:
@@ -46,7 +55,7 @@ publish +args:
 
 # Delete everything that was built
 clean:
-    rm -rf .zig-cache zig-out .cache
+    rm -rf .zig-cache zig-out .cache .compiler .oci
 
 # Stop early, with a useful message, if wazig is missing or another version.
 _wazig:
