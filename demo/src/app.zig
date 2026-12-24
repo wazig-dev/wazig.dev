@@ -264,6 +264,9 @@ pub fn addRegistry(app: *App) void {
 /// Changes made while it is busy stay noted, and compile after that.
 pub fn compile(app: *App) void {
     if (app.compiler.state != .idle) return;
+    // What was compiled last is still being loaded, and takes the place of
+    // the one that this would replace.
+    for (app.pending.items) |p| if (p.origin == .compiled) return;
     app.compiler.changed_at = null;
     app.compiler.errors.clearRetainingCapacity();
     const id = app.expect(.compiled, "The compiled component", app.editing) catch return;
@@ -333,8 +336,6 @@ pub fn failed(app: *App, id: u32, message: []const u8) void {
     app.stale = true;
     if (app.takePending(id)) |p| {
         defer app.gpa.free(p.label);
-        // Trying again by itself would fail, and download, again.
-        if (p.origin == .compiled) app.compiler.changed_at = null;
         app.problem("{s}: {s}", .{ p.label, message });
         return;
     }
@@ -534,6 +535,8 @@ test "compiling replaces the edited component and keeps its settings" {
     try page.expectLog("compile 2; ");
     try testing.expectEqual(1, app.compiler.changed_at);
     app.compiled(70);
+    app.compile(); // nor before the last one runs
+    try page.expectLog("");
     var changed = testInfo("A2", false);
     changed.params = changed.params[0..1];
     try app.loaded(2, changed);
@@ -554,6 +557,22 @@ test "compiling replaces the edited component and keeps its settings" {
     try app.loaded(4, testInfo("A3", false));
     try testing.expectEqual(1, app.layers.items.len);
     try testing.expectEqual(4, app.editing);
+}
+
+test "a compiled component that fails to load does not lose newer edits" {
+    var page: TestPage = .{};
+    defer page.deinit();
+    var app: App = .init(testing.allocator, &page, TestPage.send);
+    defer app.deinit();
+    app.compiler.automatic = true;
+    app.compile();
+    app.compiled(70);
+    app.source.set("newer");
+    app.watchSource(5);
+    app.failed(1, "It crashed");
+    try testing.expectEqual(5, app.compiler.changed_at);
+    app.compile();
+    try page.expectLog("compile 1; compile 2; ");
 }
 
 test "effects need a visual, and go with it" {

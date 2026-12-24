@@ -27,7 +27,7 @@ pub const Shape = extern struct {
 
 pub const Picture = struct {
     shapes: std.ArrayList(Shape) = .empty,
-    /// BGRA, in rows without gaps.
+    /// BGRA with premultiplied alpha, in rows without gaps.
     pixels: std.ArrayList(u8) = .empty,
     width: u32 = 0,
     height: u32 = 0,
@@ -52,7 +52,11 @@ pub const Picture = struct {
                 try p.pixels.resize(gpa, part.bytes.len);
                 const from: []align(1) const [4]u8 = std.mem.bytesAsSlice([4]u8, part.bytes);
                 const to = std.mem.bytesAsSlice([4]u8, p.pixels.items);
-                for (from, to) |rgba, *bgra| bgra.* = .{ rgba[2], rgba[1], rgba[0], 255 };
+                for (from, to) |rgba, *bgra| {
+                    const alpha: u32 = rgba[3];
+                    for (bgra[0..3], [3]u32{ rgba[2], rgba[1], rgba[0] }) |*out, color| out.* = @intCast((color * alpha + 127) / 255);
+                    bgra[3] = rgba[3];
+                }
                 p.width = part.width;
                 p.height = part.height;
                 p.kind = .pixels;
@@ -122,7 +126,7 @@ fn testHeader(words: [4]u32) [16]u8 {
 test "a frame with shapes and pixels" {
     const shape: Shape = .{ .tag = .line_seg, .x1 = 7 };
     const bytes = testHeader(.{ 1, 2, 0, 0 }) ++ testHeader(.{ 5, 0, 1, 0 }) ++ std.mem.toBytes(shape) ++
-        testHeader(.{ 6, 1, 1, 1 }) ++ [_]u8{ 10, 20, 30, 40 };
+        testHeader(.{ 6, 1, 2, 1 }) ++ [_]u8{ 10, 20, 30, 255, 200, 100, 50, 128 };
     var reader: Reader = try .init(&bytes);
 
     var picture: Picture = .{};
@@ -135,7 +139,7 @@ test "a frame with shapes and pixels" {
     const second = (try reader.next()).?;
     try testing.expectEqual(6, second.id);
     try picture.set(testing.allocator, second);
-    try testing.expectEqualSlices(u8, &.{ 30, 20, 10, 255 }, picture.pixels.items);
+    try testing.expectEqualSlices(u8, &.{ 30, 20, 10, 255, 25, 50, 100, 128 }, picture.pixels.items);
     try testing.expectEqual(null, try reader.next());
 }
 

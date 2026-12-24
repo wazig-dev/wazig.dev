@@ -45,7 +45,7 @@ const commands = {
     try {
       await demo.opened(id, await (await download(at(`components/${name}.zig`))).text());
     } catch (error) {
-      await demo.failed(id, error.message);
+      await demo.openFailed(error.message);
     }
   },
   compile: async ({ id, source }) => {

@@ -11,6 +11,7 @@ const UPSTREAMS = ["wazig:visual/upstream@0.1.0", "knots:visual/upstream@0.1.0"]
 const SHAPE_BYTES = 48;
 const MAX_SHAPES = 8192;
 const MAX_PIXELS = 1024 * 1024;
+const MAX_SIDE = 2048; // the largest texture that every WebGL 2 browser has
 
 const visuals = new Map();
 let below = null;
@@ -96,7 +97,8 @@ function tick({ seq, frame, buffer }) {
       }
       if (visual.pixels) {
         const { width, height, rgba } = drawn.source["render-pixels"](ctx);
-        if (width * height > MAX_PIXELS) throw new Error(`Its picture is too large: ${width} × ${height}`);
+        if (width === 0 || height === 0) continue;
+        if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) throw new Error(`Its picture is too large: ${width} × ${height}`);
         if (rgba.byteLength < width * height * 4) throw new Error("Its picture has too few bytes");
         parts.push({ id: layer.id, kind: KIND_PIXELS, a: width, b: height, bytes: rgba.subarray(0, width * height * 4) });
       } else {
@@ -132,8 +134,11 @@ function tick({ seq, frame, buffer }) {
   postMessage({ type: "frame", seq, size: at, buffer }, [buffer]);
 }
 
+const handlers = { load, tick, unload: ({ id }) => visuals.delete(id) };
+
+// One message at a time, also where loading waits. Otherwise two components
+// could take turns, and the wrong one would be blamed for a hang.
+let queue = Promise.resolve();
 onmessage = ({ data }) => {
-  if (data.type === "load") load(data);
-  else if (data.type === "unload") visuals.delete(data.id);
-  else if (data.type === "tick") tick(data);
+  queue = queue.then(() => handlers[data.type](data));
 };

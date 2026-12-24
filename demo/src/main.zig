@@ -42,6 +42,10 @@ const Demo = struct {
         demo.app.opened(id, source);
     }
 
+    pub fn openFailed(demo: *Demo, message: []const u8) void {
+        demo.app.problem("The source could not be loaded. {s}", .{message});
+    }
+
     pub fn compiled(demo: *Demo, milliseconds: u32) void {
         demo.app.compiled(milliseconds);
     }

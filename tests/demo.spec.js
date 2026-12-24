@@ -141,10 +141,14 @@ test("a component that hangs or crashes is removed, and the rest goes on", async
   await open(page);
   await dropFiles(page, [{ name: "crash.wasm", bytes: fixture("crash") }]);
   await until(page, ({ status }) => /^Crashing visual was removed\. It crashed/.test(status));
-  await dropFiles(page, [{ name: "hang.wasm", bytes: fixture("hang") }]);
+  await dropFiles(page, [
+    { name: "hang.wasm", bytes: fixture("hang") },
+    { name: "fine.wasm", bytes: component("harmonograph") },
+  ]);
   await until(page, ({ status }) => status === "Hanging visual was removed. It took too long, so it was stopped");
+  await until(page, ({ pending, layers }) => pending === 0 && layers.length === 2);
   const { layers, clock } = await state(page);
-  expect(layers.map(({ title }) => title)).toEqual(["Electric wazig"]);
+  expect(layers.map(({ title }) => title)).toEqual(["Electric wazig", "Harmonograph"]);
   await until(page, (now) => now.clock > clock + 0.2);
 });
 
