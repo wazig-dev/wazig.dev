@@ -8,14 +8,15 @@ pub fn build(b: *std.Build) void {
     const preview = b.option(bool, "preview", "Build a pull request preview: search engines are told not to index it") orelse false;
 
     const test_step = b.step("test", "Run the unit tests");
+    const browser_tests = b.step("browser-tests", "Build what the browser tests need besides the site");
 
     // Every file of the site, in one directory.
     const site = b.addWriteFiles();
     b.installDirectory(.{ .source_dir = site.getDirectory(), .install_dir = .prefix, .install_subdir = "site" });
 
     addPages(b, site, preview);
-    addServer(b, site, test_step);
-    addComponents(b, site, test_step);
+    addServer(b, site, test_step, browser_tests);
+    addComponents(b, site, test_step, browser_tests);
     addDemo(b, site, test_step);
     addCompiler(b, site);
     addMirror(b, site, test_step);
@@ -41,14 +42,14 @@ fn addPages(b: *std.Build, site: Site, preview: bool) void {
 }
 
 /// `serve`: the local server, which the browser tests use too.
-fn addServer(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
+fn addServer(b: *std.Build, site: Site, test_step: *std.Build.Step, browser_tests: *std.Build.Step) void {
     const module = b.createModule(.{
         .root_source_file = b.path("tools/serve.zig"),
         .target = b.graph.host,
         .optimize = .safe,
     });
     const serve = b.addExecutable(.{ .name = "serve", .root_module = module });
-    b.step("serve-tool", "Build the local server into zig-out/bin").dependOn(&b.addInstallArtifact(serve, .{}).step);
+    browser_tests.dependOn(&b.addInstallArtifact(serve, .{}).step);
 
     const run = b.addRunArtifact(serve);
     run.addDirectoryArg(site.getDirectory());
@@ -69,7 +70,7 @@ const components = [_]Component{
 };
 
 /// The visual components, and the sources the page's editor starts from.
-fn addComponents(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
+fn addComponents(b: *std.Build, site: Site, test_step: *std.Build.Step, browser_tests: *std.Build.Step) void {
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .wasm32,
         .os_tag = .wasip2,
@@ -77,21 +78,30 @@ fn addComponents(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
     });
     for (components) |component| {
         const source = b.path(b.fmt("components/{s}.zig", .{component.name}));
-        const module = componentModule(b, source, target, .small);
-        const exe = b.addExecutable(.{ .name = component.name, .root_module = module });
-        exe.entry = .disabled;
-        exe.wasi_exec_model = .reactor;
-        exe.stack_size = 128 * 1024;
-        exe.wit_path = b.path("wit/visual.wit");
-        exe.wit_world = component.world;
-        _ = site.addCopyFile(exe.getEmittedBin(), b.fmt("components/{s}.wasm", .{component.name}));
+        const wasm = addComponent(b, source, target, component);
+        _ = site.addCopyFile(wasm, b.fmt("components/{s}.wasm", .{component.name}));
         _ = site.addCopyFile(source, b.fmt("components/{s}.zig", .{component.name}));
     }
     _ = site.addCopyFile(b.path("components/sdk.zig"), "components/sdk.zig");
     _ = site.addCopyFile(b.path("wit/visual.wit"), "components/visual.wit");
 
+    for ([_][]const u8{ "hang", "crash" }) |name| {
+        const wasm = addComponent(b, b.path(b.fmt("tests/components/{s}.zig", .{name})), target, .{ .name = name, .world = "visual-generator" });
+        browser_tests.dependOn(&b.addInstallFile(wasm, b.fmt("tests/{s}.wasm", .{name})).step);
+    }
+
     const electric = componentModule(b, b.path("components/electric.zig"), b.graph.host, .safe);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = electric })).step);
+}
+
+fn addComponent(b: *std.Build, source: std.Build.LazyPath, target: std.Build.ResolvedTarget, component: Component) std.Build.LazyPath {
+    const exe = b.addExecutable(.{ .name = component.name, .root_module = componentModule(b, source, target, .small) });
+    exe.entry = .disabled;
+    exe.wasi_exec_model = .reactor;
+    exe.stack_size = 128 * 1024;
+    exe.wit_path = b.path("wit/visual.wit");
+    exe.wit_world = component.world;
+    return exe.getEmittedBin();
 }
 
 fn componentModule(b: *std.Build, source: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
@@ -129,6 +139,12 @@ fn addDemo(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
     for ([_][]const u8{ "nanoui", "gpu", "gpu_timing", "webgl2", "webgl2_pass", "external", "images", "wasi", "js", "rpc", "host", "input" }) |name| {
         _ = site.addCopyFile(web.path(b.fmt("src/web/{s}.js", .{name})), b.fmt("demo/{s}.js", .{name}));
     }
+
+    // The page downloads all of this, so it carries the licenses too.
+    _ = site.addCopyFile(web.path("LICENSE"), "licenses/nanoui.txt");
+    _ = site.addCopyFile(web.path("THIRD_PARTY_NOTICES.md"), "licenses/nanoui-third-party.md");
+    _ = site.addCopyDirectory(web.path("third_party/licenses"), "licenses/nanoui-third-party", .{});
+    _ = site.addCopyFile(b.path("demo/fonts/OFL.txt"), "licenses/JetBrainsMono-OFL.txt");
 
     const native = b.dependency("nanoui", .{ .target = b.graph.host, .optimize = .safe, .backend = .none });
     const tests = b.createModule(.{

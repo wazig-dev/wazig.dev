@@ -51,6 +51,8 @@ pub const Info = struct {
     title: []const u8,
     summary: []const u8,
     effect: bool,
+    /// Whether it draws a picture, which fills the stage, and not shapes.
+    pixels: bool = false,
     size: u32,
     params: []const Param,
 };
@@ -99,6 +101,7 @@ pub const Visual = struct {
                 .title = try arena.dupe(u8, if (info.title.len > 0) info.title else "Untitled"),
                 .summary = try arena.dupe(u8, info.summary),
                 .effect = info.effect,
+                .pixels = info.pixels,
                 .size = info.size,
                 .params = params,
             },
@@ -144,6 +147,8 @@ pub const Compiler = struct {
     /// compiled something, since only then is the compiler here.
     automatic: bool = false,
     changed_at: ?f64 = null,
+    /// Of the source as it was last looked at.
+    source_hash: u64 = 0,
     milliseconds: u32 = 0,
 
     pub const State = enum { idle, downloading, compiling, unavailable };
@@ -256,9 +261,10 @@ pub fn addRegistry(app: *App) void {
     app.send(.{ .load_registry = .{ .id = id, .reference = reference } });
 }
 
+/// Changes made while it is busy stay noted, and compile after that.
 pub fn compile(app: *App) void {
-    app.compiler.changed_at = null;
     if (app.compiler.state != .idle) return;
+    app.compiler.changed_at = null;
     app.compiler.errors.clearRetainingCapacity();
     const id = app.expect(.compiled, "The compiled component", app.editing) catch return;
     app.compiler.state = .compiling;
@@ -316,8 +322,10 @@ fn place(app: *App, visual: Visual) !void {
         return;
     }
     if (app.layers.items.len == max_layers) return error.TooManyLayers;
-    try app.layers.append(app.gpa, .{ .visual = visual });
-    app.selected = app.layers.items.len - 1;
+    // A picture would hide what is below it, so it becomes the backdrop.
+    const index = if (visual.info.pixels) 0 else app.layers.items.len;
+    try app.layers.insert(app.gpa, index, .{ .visual = visual });
+    app.selected = index;
 }
 
 /// A component could not be loaded, or it stopped working.
@@ -325,6 +333,8 @@ pub fn failed(app: *App, id: u32, message: []const u8) void {
     app.stale = true;
     if (app.takePending(id)) |p| {
         defer app.gpa.free(p.label);
+        // Trying again by itself would fail, and download, again.
+        if (p.origin == .compiled) app.compiler.changed_at = null;
         app.problem("{s}: {s}", .{ p.label, message });
         return;
     }
@@ -357,9 +367,19 @@ pub fn compileFailed(app: *App, id: u32, errors: []const u8) void {
     app.send(.{ .announce = .{ .text = "The source has errors" } });
 }
 
+/// Notices when the visitor changed the source. The text fields' own signal
+/// is missing for some kinds of input in browsers.
+pub fn watchSource(app: *App, now: f64) void {
+    const hash = std.hash.Wyhash.hash(0, app.source.text());
+    if (hash == app.compiler.source_hash) return;
+    app.compiler.source_hash = hash;
+    if (app.compiler.automatic or app.compiler.state != .idle) app.compiler.changed_at = now;
+}
+
 pub fn opened(app: *App, id: u32, source: []const u8) void {
     app.source.set(source);
     app.source.want_caret = 0;
+    app.compiler.source_hash = std.hash.Wyhash.hash(0, source);
     app.compiler.errors.clearRetainingCapacity();
     app.compiler.changed_at = null;
     app.editing = if (app.find(id) != null) id else 0;
@@ -508,8 +528,11 @@ test "compiling replaces the edited component and keeps its settings" {
     try page.expectLog("load_gallery 1; ");
 
     app.compile();
+    app.source.set("changed meanwhile");
+    app.watchSource(1);
     app.compile(); // one at a time
     try page.expectLog("compile 2; ");
+    try testing.expectEqual(1, app.compiler.changed_at);
     app.compiled(70);
     var changed = testInfo("A2", false);
     changed.params = changed.params[0..1];
@@ -554,6 +577,21 @@ test "effects need a visual, and go with it" {
     try testing.expectEqual(0, app.layers.items.len);
     try page.expectLog("load_gallery 2; load_gallery 3; load_gallery 4; unload 3; unload 2; unload 4; ");
     try testing.expect(std.mem.indexOf(u8, app.status.text.items, "It crashed") != null);
+}
+
+test "a picture goes below the shapes" {
+    var page: TestPage = .{};
+    defer page.deinit();
+    var app: App = .init(testing.allocator, &page, TestPage.send);
+    defer app.deinit();
+    app.addGallery(0);
+    try app.loaded(1, testInfo("Letters", false));
+    app.addGallery(2);
+    var info = testInfo("Plasma", false);
+    info.pixels = true;
+    try app.loaded(2, info);
+    try testing.expectEqualStrings("Plasma", app.layers.items[0].visual.info.title);
+    try testing.expectEqual(0, app.selected);
 }
 
 test "the selection stays on a layer that exists" {

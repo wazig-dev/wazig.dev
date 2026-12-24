@@ -36,6 +36,11 @@ test: _wazig
     sh scripts/test-check.sh
     sh scripts/test-publish.sh
 
+# Run the browser tests; `just test-browser -Dpreview` tests a preview build
+test-browser *args: _wazig
+    "{{ wazig }}" build install browser-tests --summary failures {{ args }}
+    cd tests && npx playwright test
+
 # Fail if anything uses Python
 no-python:
     sh scripts/check.sh no-python
@@ -43,11 +48,11 @@ no-python:
 # Check formatting and the repository's rules
 check: _wazig
     sh scripts/check.sh
-    "{{ wazig }}" fmt --check build.zig build.zig.zon app components demo tools
+    "{{ wazig }}" fmt --check build.zig build.zig.zon app components demo tests/components tools
 
 # Format the Zig source
 fmt: _wazig
-    "{{ wazig }}" fmt build.zig build.zig.zon app components demo tools
+    "{{ wazig }}" fmt build.zig build.zig.zon app components demo tests/components tools
 
 # Publish zig-out/site: `just publish production zig-out/site`
 publish +args:

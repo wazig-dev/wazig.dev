@@ -106,8 +106,10 @@ const Demo = struct {
             .status = app.status.text.items,
             .problem = app.status.kind == .problem,
             .compiler = @tagName(app.compiler.state),
+            .milliseconds = app.compiler.milliseconds,
             .errors = app.compiler.errors.items,
             .source = app.source.text(),
+            .typing = if (nanoui.web.active) |surface| surface.ctx.focused_text != null else false,
         };
     }
 };
@@ -123,8 +125,12 @@ const State = struct {
     status: []const u8,
     problem: bool,
     compiler: []const u8,
+    /// How long the last compilation took; 0 before the first.
+    milliseconds: u32,
     errors: []const u8,
     source: []const u8,
+    /// Whether a text field has the keyboard.
+    typing: bool,
 
     const Layer = struct { title: []const u8, effect: []const u8, values: []const f32, picture: []const u8, shapes: u32 };
 };

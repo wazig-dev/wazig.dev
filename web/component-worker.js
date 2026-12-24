@@ -44,6 +44,7 @@ async function load({ id, bytes }) {
         title: info.title,
         summary: info.summary,
         effect: info.role === 1,
+        pixels: visual.pixels,
         size: bytes.byteLength,
         params: info.params.map((p) => ({ name: p.name, min: p["min-val"], max: p["max-val"], default: p["default-val"], step: p.step })),
       },

@@ -31,6 +31,7 @@ a { color: var(--link); text-underline-offset: 0.2em; }
 .demo canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .demo canvas[hidden] { display: none; }
 .demo canvas:focus-visible { outline-offset: -3px; outline-color: var(--spark); }
+.demo.by-pointer canvas:focus-visible { outline: none; }
 .poster { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; text-align: center; }
 .poster[hidden] { display: none; }
 .poster-word { margin: 0; color: transparent; font: 700 clamp(4rem, 20vw, 13rem)/1 ui-monospace, monospace; -webkit-text-stroke: 2px var(--spark); filter: drop-shadow(0 0 1rem rgb(40 150 255 / 0.8)); }

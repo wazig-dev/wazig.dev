@@ -283,7 +283,9 @@ const Epoch = struct {
 fn bolt(s: Settings, place: Placement, points: []const Vec, id: u32, order: usize, out: anytype) void {
     const e: Epoch = .at(s.time, if (order == 0) 9 else 13, id);
     const rank: f32 = @floatFromInt(order);
-    const reach = (0.012 + 0.085 * s.voltage) * (1 + 0.55 * rank);
+    // Small strokes, such as the dot of an i, stay closer to their shape.
+    const small = @min(1, @as(f32, @floatFromInt(points.len)) / 22);
+    const reach = (0.012 + 0.085 * s.voltage) * (1 + 0.55 * rank) * small;
     // The first bolt has every point, which keeps the letter easy to read.
     const step: usize = if (order == 0) 1 else 2;
     const last = points.len - 1;
@@ -358,21 +360,20 @@ const Canvas = struct {
         const piece = length(b - a);
         switch (kind) {
             .tube => {
-                for ([_][2]f32{ .{ 0.42, 0.16 }, .{ 0.20, 0.26 } }) |layer| {
+                for ([_][2]f32{ .{ 0.80, 0.06 }, .{ 0.56, 0.08 }, .{ 0.36, 0.12 }, .{ 0.18, 0.22 } }) |layer| {
                     const width = layer[0] * scale * (0.35 + 0.65 * s.glow);
                     c.line(a, b, width, sdk.hsvLinear(s.hue, 0.9, 1, overlap(layer[1] * s.glow, width, piece)));
                 }
-                c.line(a, b, 0.03 * scale, core(s.hue, 0.5, 0.35));
             },
             .arc => {
                 const width = 0.05 * scale;
                 c.line(a, b, width, sdk.hsvLinear(s.hue + 0.02, 0.75, 1, overlap(0.34 * energy, width, piece)));
-                c.line(a, b, 0.015 * scale + 0.4, core(s.hue, 0.14, energy));
+                c.line(a, b, 0.008 * scale + 0.7, core(s.hue, 0.1, energy));
             },
             .branch => {
                 const width = 0.032 * scale;
                 c.line(a, b, width, sdk.hsvLinear(s.hue + 0.05, 0.8, 1, overlap(0.25 * energy, width, piece)));
-                c.line(a, b, 0.009 * scale + 0.3, core(s.hue + 0.03, 0.3, energy));
+                c.line(a, b, 0.005 * scale + 0.5, core(s.hue + 0.03, 0.25, energy));
             },
         }
     }
@@ -380,7 +381,7 @@ const Canvas = struct {
     /// A bolt's bright middle. It dims toward the glow's color and stays
     /// opaque: see-through lines would show a bead wherever two meet.
     fn core(hue: f32, saturation: f32, energy: f32) [4]f32 {
-        return sdk.hsvLinear(hue, saturation + 0.45 * (1 - energy), 0.3 + 0.7 * energy, 1);
+        return sdk.hsvLinear(hue, saturation + 0.8 * (1 - energy), 0.55 + 0.45 * energy, 1);
     }
 
     /// The opacity for one of many wide, overlapping lines so that together

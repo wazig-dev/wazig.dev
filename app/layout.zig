@@ -54,11 +54,11 @@ fn document(allocator: std.mem.Allocator, path: []const u8, body: []const u8, me
         \\</header>
         \\{s}
         \\<footer class="site-footer">
-        \\<p>Built with wazig {s}. <a href="{s}">Source of this site</a>.</p>
+        \\<p>Built with wazig {s}. <a href="{s}">Source of this site</a>. <a href="{s}licenses.txt">Licenses</a>.</p>
         \\</footer>
         \\</body>
         \\</html>
         \\
-    , .{ root, root, config.wazig_url, body, config.wazig_version, config.source_url });
+    , .{ root, root, config.wazig_url, body, config.wazig_version, config.source_url, root });
     return out.written();
 }

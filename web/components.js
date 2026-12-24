@@ -105,6 +105,9 @@ export class Components {
   #restart(message) {
     this.#worker.terminate();
     clearTimeout(this.#deadline);
+    // The frame that was asked for will not come. An empty one takes its
+    // place, or the app would wait for it forever.
+    if (this.#waiting) this.#events.frame(new Uint8Array(16));
     this.#waiting = false;
     this.#spare = null;
     const culprit = this.#running;

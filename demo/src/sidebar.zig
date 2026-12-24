@@ -144,12 +144,9 @@ fn editor(app: *App, c: *ui.Context, width: f32) void {
     defer box.end();
     const scroll = ui.div(c).sizeFull().scrollY();
     const id = scroll.id();
-    const before = app.source.text().len;
     const result = ui.textArea(c, &app.source, .{ .size = 11.5, .min_lines = 3, .max_lines = 255, .submit_on_return = false, .placeholder = "Loading the source…" });
     scroll.end();
-    if (result.changed and before > 0) {
-        app.compiler.changed_at = if (app.compiler.automatic) c.time else null;
-    }
+    app.watchSource(c.time);
     // The area is as tall as its text, so this keeps the caret in view.
     if (result.changed or c.input.key != null or c.input.ops.len > 0) if (c.focused_text) |focused| if (c.rects.get(id)) |r| {
         const top = focused.caret_rect.y - r.y;

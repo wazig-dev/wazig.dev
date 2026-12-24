@@ -129,6 +129,15 @@ function updateTouch() {
   canvas.style.touchAction = stage.open ? "none" : "pan-y";
 }
 
+// The outline is for the keyboard. A canvas that takes text would otherwise
+// get one with every click.
+function outlineForKeyboard() {
+  addEventListener("pointerdown", () => section.classList.add("by-pointer"), true);
+  addEventListener("keydown", (event) => {
+    if (event.key === "Tab") section.classList.remove("by-pointer");
+  }, true);
+}
+
 function watchVisibility() {
   let onScreen = true;
   const update = () => demo.setVisible(onScreen && !document.hidden);
@@ -164,6 +173,7 @@ async function run() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) demo.setPlaying(false);
   if (!(await fetch(at("compiler/compiler.json"), { method: "HEAD" })).ok) demo.compilerUnavailable();
   leaveScrolling();
+  outlineForKeyboard();
   listenForFiles();
   watchVisibility();
   const id = await demo.start();
