@@ -1,0 +1,16 @@
+# Zig
+.zig-cache/
+zig-out/
+zig-pkg/
+
+# Downloaded or built inputs: `just compiler`, `just mirror`
+.cache/
+.compiler/
+.oci/
+
+# Browser tests
+node_modules/
+test-results/
+playwright-report/
+
+.DS_Store
