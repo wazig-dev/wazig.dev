@@ -1,0 +1,47 @@
+# Pushes the example components to GHCR. Afterwards, add what it prints to
+# components/registry.zon so that the site keeps a copy.
+name: Push components
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The tag to push, such as 0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  push:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install wazig, just, and oras
+        uses: cataggar/ghr/actions/install@8e1c95d5d4c87b5c2e6399b142ffcab02fc2e9d6 # v0.11.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          ghr-version: v0.11.1
+          tools: |
+            wazig-dev/wazig@v1.0.0-beta.2
+            casey/just@1.59.0
+            oras-project/oras@v1.5.0
+
+      - name: Build the site
+        run: just build
+
+      - name: Push
+        env:
+          VERSION: ${{ inputs.version }}
+          TOKEN: ${{ github.token }}
+        run: |
+          printf %s "$TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          sh scripts/push-components.sh ghcr.io/wazig-dev/components "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
