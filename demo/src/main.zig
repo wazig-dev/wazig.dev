@@ -114,6 +114,7 @@ const Demo = struct {
             .errors = app.compiler.errors.items,
             .source = app.source.text(),
             .typing = if (nanoui.web.active) |surface| surface.ctx.focused_text != null else false,
+            .frames = if (nanoui.web.active) |surface| surface.frame_count else 0,
         };
     }
 };
@@ -135,6 +136,8 @@ const State = struct {
     source: []const u8,
     /// Whether a text field has the keyboard.
     typing: bool,
+    /// How many frames were drawn so far.
+    frames: u32,
 
     const Layer = struct { title: []const u8, effect: []const u8, values: []const f32, picture: []const u8, shapes: u32 };
 };

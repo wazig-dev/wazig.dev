@@ -8,8 +8,8 @@ const servers = [
 
 export default defineConfig({
   testDir: ".",
-  timeout: 60_000,
-  expect: { timeout: 15_000 },
+  timeout: process.env.CI ? 240_000 : 60_000,
+  expect: { timeout: process.env.CI ? 60_000 : 15_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : 4,
@@ -22,7 +22,12 @@ export default defineConfig({
   })),
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 860 } } },
+    {
+      name: "firefox",
+      // On Linux, Firefox only has WebGL with a display. CI runs the tests
+      // under xvfb-run, which is one that nobody sees.
+      use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 860 }, headless: !(process.env.CI && process.platform === "linux") },
+    },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 860 } } },
     {
       name: "preview",

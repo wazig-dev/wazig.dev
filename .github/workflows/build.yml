@@ -72,7 +72,7 @@ jobs:
         run: npm ci && npx playwright install --with-deps chromium firefox webkit
 
       - name: Run the browser tests
-        run: just test-browser ${{ inputs.preview && '-Dpreview' || '' }}
+        run: xvfb-run --auto-servernum just test-browser ${{ inputs.preview && '-Dpreview' || '' }}
 
       - name: Keep what failed
         if: failure()

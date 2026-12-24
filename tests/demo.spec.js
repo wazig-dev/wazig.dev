@@ -6,11 +6,14 @@ const site = new URL("../zig-out/site/", import.meta.url);
 const component = (name) => readFileSync(new URL(`components/${name}.wasm`, site));
 const fixture = (name) => readFileSync(new URL(`../zig-out/tests/${name}.wasm`, import.meta.url));
 
+// Without a GPU, as in CI, a frame can take half a second.
+const patience = process.env.CI ? 60_000 : 15_000;
+
 const state = (page) => page.evaluate(() => window.wazigDemo.state());
 
 // Waits until `check` accepts the demo's state, and shows the state if it
 // never does.
-async function until(page, check, timeout = 15_000) {
+async function until(page, check, timeout = patience) {
   const end = Date.now() + timeout;
   for (;;) {
     const now = await state(page);
@@ -47,9 +50,15 @@ async function click(page, label) {
   await page.mouse.click(x, y);
 }
 
-// The canvas sees the mouse and the keyboard once a frame. This is long
-// enough for one, even without a GPU.
-const aFrame = (page) => page.waitForTimeout(150);
+// The canvas sees the mouse and the keyboard once a frame. Waits until it
+// has seen everything so far, or is idle.
+async function aFrame(page) {
+  const { frames } = await state(page);
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(50);
+    if ((await state(page)).frames >= frames + 3) return;
+  }
+}
 
 async function dropFiles(page, files) {
   const list = files.map(({ name, bytes }) => ({ name, bytes: [...bytes] }));
@@ -231,7 +240,7 @@ test("source compiles in the browser, and errors keep the last good one @preview
   const button = await page.evaluate(() => window.wazigDemo.controls().then((all) => all.filter(({ label }) => label === "Compile").at(-1)));
   const canvas = await page.locator("#demo-canvas").boundingBox();
   await page.mouse.click(canvas.x + button.x + button.width / 2, canvas.y + button.y + button.height / 2);
-  await until(page, ({ milliseconds, pending }) => milliseconds > 0 && pending === 0, 60_000);
+  await until(page, ({ milliseconds, pending }) => milliseconds > 0 && pending === 0, patience * 2);
   let now = await state(page);
   expect(now.errors).toBe("");
   expect(now.layers).toHaveLength(1);
