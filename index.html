@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>wazig</title>
+<meta name="description" content="Wazig is an independent fork of the Zig compiler focused on WebAssembly.">
+<meta property="og:title" content="wazig">
+<meta property="og:description" content="Wazig is an independent fork of the Zig compiler focused on WebAssembly.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://wazig.dev/">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./site.css">
+<script type="module" src="./web/main.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+<a class="brand" href="./">wazig</a>
+<nav aria-label="Main">
+<a href="./#install">Install</a>
+<a href="https://github.com/wazig-dev/wazig">GitHub</a>
+</nav>
+</header>
+<main id="content"><section class="demo" id="demo"><div class="poster" id="poster"><p class="poster-word">wazig</p><p class="poster-note" id="poster-note"></p></div><canvas id="demo-canvas" tabindex="0" hidden aria-label="Interactive demo: a WebAssembly component spells out wazig in electric arcs. Its controls are drawn on this canvas and are not available to screen readers."></canvas><p class="visually-hidden" id="demo-status" role="status"></p><noscript><p class="poster-note noscript">The demo needs JavaScript.</p></noscript></section><div class="text"><h1>Wazig</h1><p class="lead">Wazig is an independent fork of the Zig compiler focused on WebAssembly. It is not affiliated with the upstream Zig project or the Zig Software Foundation.</p><h2 id="install">Install</h2><p><a href="https://github.com/wazig-dev/wazig/releases/tag/v1.0.0-beta.2">Version 1.0.0-beta.2</a> is based on Zig 0.17.1. It runs on Linux, macOS, and Windows, on x86_64 and arm64. Install it with <a href="https://github.com/cataggar/ghr">ghr</a> 0.11.1 or later:</p><pre><code>ghr install wazig-dev/wazig@v1.0.0-beta.2</code></pre><p>Then use <code>wazig</code> where you would use <code>zig</code>. If you installed an earlier version, <a href="https://github.com/wazig-dev/wazig/blob/v1.0.0-beta.2/doc/installation.md#upgrading">uninstall it first</a>. The same release has <code>wazigi</code>, which runs in a WebAssembly sandbox with <a href="https://wasmtime.dev/">Wasmtime</a> 52.</p><h2 id="about-the-demo">About the demo</h2><p>The electric letters are a WebAssembly component of about 20 KB, written in Zig. So are the other visuals in the gallery. They all implement <a href="https://github.com/wazig-dev/wazig.dev/blob/main/wit/visual.wit">one small WIT interface</a>, and each describes its own sliders. You can:</p><ul><li>drag a visual from the gallery, or drop your own .wasm component on the page</li><li>load a component from an OCI registry</li><li>edit the Zig source and compile it here, in your browser, with wazigi</li></ul><p>Components run in a worker with no access to the network or this page. The interface around them is a Zig program too, made with <a href="https://github.com/cataggar/nanoui">nanoui</a>.</p><h2 id="more">More</h2><ul><li><a href="https://github.com/wazig-dev/wazig/blob/main/doc/installation.md">Installation guide</a></li><li><a href="https://github.com/wazig-dev/wazig">Source code</a></li><li><a href="https://github.com/wazig-dev/wazig/issues">Report a problem</a></li><li><a href="https://github.com/wazig-dev/wazig/security/policy">Security policy</a></li></ul></div></main>
+<footer class="site-footer">
+<p>Built with wazig 1.0.0-beta.2. <a href="https://github.com/wazig-dev/wazig.dev">Source of this site</a>. <a href="./licenses.txt">Licenses</a>.</p>
+</footer>
+</body>
+</html>

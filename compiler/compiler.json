@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0-beta.2",
+  "compiler": {
+    "file": "compiler-616d023d6691.wasm.gz",
+    "size": 4635899
+  },
+  "library": {
+    "file": "library-7f8ff213b9a9.pack.gz",
+    "size": 4027124
+  }
+}
