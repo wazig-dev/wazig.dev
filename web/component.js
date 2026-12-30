@@ -286,7 +286,7 @@ function readSort(reader) {
   const b = reader.readByte();
   if (b === 0x00) {
     const core = reader.readByte();
-    const names = { 0x00: "func", 0x01: "table", 0x02: "memory", 0x03: "global", 0x11: "module", 0x12: "instance" };
+    const names = { 0x00: "func", 0x01: "table", 0x02: "memory", 0x03: "global", 0x04: "tag", 0x11: "module", 0x12: "instance" };
     return { space: "core", kind: names[core] ?? `core_${core}` };
   }
   const names = { 0x01: "func", 0x02: "value", 0x03: "type", 0x04: "component", 0x05: "instance" };
@@ -729,293 +729,217 @@ function createCanonLower(compFuncHolder, funcType, memory, realloc) {
   };
 }
 
-// ── Full WebAssembly Component Binary Instantiator (`\0asm \x0d\x00\x01\x00`) ──
+// ── Instantiating components ──
 
-// `imports` maps interface names to their functions. A component that needs
-// anything else is refused, so it can reach nothing but what is passed here.
-export async function instantiateComponent(rawBytes, imports = {}) {
-  const bytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
-  if (bytes.byteLength < 8) throw new Error("This is not a WebAssembly file");
-  for (let i = 0; i < 4; i++) {
-    if (bytes[i] !== WASM_MAGIC[i]) throw new Error("This is not a WebAssembly file");
-  }
+const CORE_SORTS = ["func", "table", "memory", "global", "tag"];
+
+// What there is of each kind of definition, by index in a component, and by
+// name in what an instance exports.
+const definitions = (make) => ({ type: make(), func: make(), instance: make(), component: make(), core_module: make() });
+const newInstance = () => ({ exported: definitions(() => Object.create(null)) });
+
+function lookUp(space, kind, key) {
+  const item = space[kind]?.[key];
+  if (item === undefined && kind !== "type") throw new Error(`Unsupported or missing ${kind} in a component: ${key}`);
+  return item;
+}
+
+const kindOf = ({ space, kind }) => (space === "core" ? `core_${kind}` : kind);
+
+function checkPreamble(bytes) {
+  if (bytes.byteLength < 8 || WASM_MAGIC.some((byte, i) => bytes[i] !== byte)) throw new Error("This is not a WebAssembly file");
   if (bytes[4] === 0x01 && bytes[5] === 0x00 && bytes[6] === 0x00 && bytes[7] === 0x00) {
     throw new Error("This is a core WebAssembly module, not a component");
   }
-  for (let i = 0; i < 4; i++) {
-    if (bytes[4 + i] !== COMPONENT_PREAMBLE[i]) {
-      throw new Error("This component uses an unsupported version of the binary format");
-    }
+  if (COMPONENT_PREAMBLE.some((byte, i) => bytes[4 + i] !== byte)) {
+    throw new Error("This component uses an unsupported version of the binary format");
   }
+}
 
-  const coreModules = [];
+// `imports` maps interface names to their functions. A component that needs
+// anything else is refused, so it can reach nothing but what is passed here.
+// Returns its exports in the same form, and the names of what it imports.
+export async function instantiateComponent(rawBytes, imports = {}) {
+  const bytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+  const imported = [];
+  const { exported } = await instantiate({ bytes, outer: [] }, (name, desc, type) => {
+    imported.push(name);
+    if (desc.kind === "type") return desc.bound === "eq" ? type : { kind: "resource", name };
+    const supplied = desc.kind === "instance" ? (imports[name] ?? {}) : {};
+    const wanted = Object.entries(type?.exportedFuncs ?? {});
+    if (desc.kind !== "instance" || wanted.some(([func]) => !(func in supplied))) {
+      throw new Error(`This component needs ${name}, which this page does not provide`);
+    }
+    const instance = newInstance();
+    Object.assign(instance.exported.type, type.exportedTypes);
+    for (const [func, funcType] of wanted) instance.exported.func[func] = { fn: supplied[func], type: funcType };
+    return instance;
+  });
+
+  const functions = ({ func }) => Object.fromEntries(Object.entries(func).map(([name, { fn }]) => [name, fn]));
+  const exports = functions(exported);
+  for (const [name, instance] of Object.entries(exported.instance)) exports[name] = functions(instance.exported);
+  return { exports, imported };
+}
+
+// Runs a component's sections in order. A component can hold others and
+// instantiate them: composed ones do, and so do most that export an
+// interface. `supply` returns what an import gets, and `outer` has the
+// definitions of the components around this one, from the inside out.
+async function instantiate({ bytes, outer }, supply) {
+  checkPreamble(bytes);
+  const space = definitions(() => []);
+  const core = { func: [], table: [], memory: [], global: [], tag: [] };
   const coreInstances = [];
-  const coreFuncs = [];
-  const coreTables = [];
-  const coreMemories = [];
-  const coreGlobals = [];
+  const result = newInstance();
+  const scopes = [{ space, types: space.type, instances: space.instance }, ...outer];
 
-  const compTypes = [];
-  const compFuncs = [];
-  const compInstances = [];
-  const compExports = Object.create(null);
-  const compImports = [];
+  const canonOptions = (sec) => {
+    const opts = readCanonOpts(sec);
+    const pick = (list, index) => (index === null ? null : list[index]);
+    return { memory: pick(core.memory, opts.memory), realloc: pick(core.func, opts.realloc), postReturn: pick(core.func, opts.postReturn) };
+  };
 
-  const outerScopes = [{ types: compTypes, instances: compInstances }];
-  const top = new BinaryReader(bytes, 8, bytes.byteLength);
-
+  const top = new BinaryReader(bytes, 8);
   while (top.remaining() > 0) {
     const sectionId = top.readByte();
-    const sectionLen = top.readU32Leb();
-    const sectionStart = top.pos;
-    const sectionBytes = top.readBytes(sectionLen);
-    const sec = new BinaryReader(sectionBytes, 0, sectionBytes.byteLength);
+    const sectionBytes = top.readBytes(top.readU32Leb());
+    const sec = new BinaryReader(sectionBytes);
 
-    switch (sectionId) {
-      case 0: // custom
-        break;
-      case 1: {
-        // core:module (payload is a single core .wasm binary)
-        const mod = await WebAssembly.compile(
-          bytes.buffer.slice(
-            bytes.byteOffset + sectionStart,
-            bytes.byteOffset + sectionStart + sectionLen,
-          ),
-        );
-        coreModules.push(mod);
-        break;
-      }
-      case 2: {
-        // core:instance
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+    if (sectionId === 0 || sectionId === 3) continue; // custom, and core types, which only modules as values need
+    if (sectionId === 1) {
+      space.core_module.push(await WebAssembly.compile(sectionBytes));
+      continue;
+    }
+    if (sectionId === 4) {
+      space.component.push({ bytes: sectionBytes, outer: scopes });
+      continue;
+    }
+
+    const count = sec.readU32Leb();
+    for (let i = 0; i < count; i++) {
+      switch (sectionId) {
+        case 2: {
+          // core instance
           const kind = sec.readByte();
           if (kind === 0x00) {
-            const modIdx = sec.readU32Leb();
-            const argCount = sec.readU32Leb();
-            const importObj = Object.create(null);
-            for (let a = 0; a < argCount; a++) {
-              const argName = sec.readName();
-              const argKind = sec.readByte();
-              const instIdx = sec.readU32Leb();
-              if (argKind !== 0x12) {
-                throw new Error(`Unsupported core instantiate arg kind 0x${argKind.toString(16)}`);
-              }
-              importObj[argName] = coreInstances[instIdx].exports;
-            }
-            const inst = await WebAssembly.instantiate(coreModules[modIdx], importObj);
-            coreInstances.push(inst);
-          } else if (kind === 0x01) {
-            const expCount = sec.readU32Leb();
-            const exportsObj = Object.create(null);
-            for (let e = 0; e < expCount; e++) {
+            const module = lookUp(space, "core_module", sec.readU32Leb());
+            const args = Object.create(null);
+            for (let n = sec.readU32Leb(); n > 0; n--) {
               const name = sec.readName();
-              const sortByte = sec.readByte();
-              const idx = sec.readU32Leb();
-              if (sortByte === 0x00) exportsObj[name] = coreFuncs[idx];
-              else if (sortByte === 0x01) exportsObj[name] = coreTables[idx];
-              else if (sortByte === 0x02) exportsObj[name] = coreMemories[idx];
-              else if (sortByte === 0x03) exportsObj[name] = coreGlobals[idx];
-              else throw new Error(`Unsupported core inline export sort 0x${sortByte.toString(16)}`);
+              const argKind = sec.readByte();
+              if (argKind !== 0x12) throw new Error(`Unsupported core instantiate arg kind 0x${argKind.toString(16)}`);
+              args[name] = coreInstances[sec.readU32Leb()].exports;
             }
-            coreInstances.push({ exports: exportsObj });
+            coreInstances.push(await WebAssembly.instantiate(module, args));
+          } else if (kind === 0x01) {
+            const exports = Object.create(null);
+            for (let n = sec.readU32Leb(); n > 0; n--) {
+              const name = sec.readName();
+              const sort = sec.readByte();
+              if (!CORE_SORTS[sort]) throw new Error(`Unsupported core inline export sort 0x${sort.toString(16)}`);
+              exports[name] = core[CORE_SORTS[sort]][sec.readU32Leb()];
+            }
+            coreInstances.push({ exports });
           } else {
-            throw new Error(`Unsupported core:instance kind 0x${kind.toString(16)}`);
+            throw new Error(`Unsupported core instance kind 0x${kind.toString(16)}`);
           }
+          break;
         }
-        break;
-      }
-      case 5: {
-        // component instance
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+        case 5: {
+          // instance
           const kind = sec.readByte();
-          if (kind === 0x01) {
-            const expCount = sec.readU32Leb();
-            const instObj = {
-              exports: Object.create(null),
-              exportedTypes: Object.create(null),
-              exportedFuncs: Object.create(null),
-            };
-            for (let e = 0; e < expCount; e++) {
-              const name = sec.readExternName();
-              const sort = readSort(sec);
-              const idx = sec.readU32Leb();
-              if (sort.kind === "func") {
-                instObj.exports[name] = compFuncs[idx].fn;
-                instObj.exportedFuncs[name] = compFuncs[idx];
-              } else if (sort.kind === "type") {
-                instObj.exportedTypes[name] = compTypes[idx];
-              } else if (sort.kind === "instance") {
-                instObj.exports[name] = compInstances[idx];
-              }
+          if (kind === 0x00) {
+            const component = lookUp(space, "component", sec.readU32Leb());
+            const args = new Map();
+            for (let n = sec.readU32Leb(); n > 0; n--) {
+              const name = sec.readName();
+              const argKind = kindOf(readSort(sec));
+              args.set(name, { kind: argKind, item: lookUp(space, argKind, sec.readU32Leb()) });
             }
-            compInstances.push(instObj);
+            space.instance.push(await instantiate(component, (name, desc) => {
+              const arg = args.get(name);
+              if (arg?.kind !== desc.kind) throw new Error(`A component inside this one does not get ${name}, which it needs`);
+              return arg.item;
+            }));
+          } else if (kind === 0x01) {
+            const instance = newInstance();
+            for (let n = sec.readU32Leb(); n > 0; n--) {
+              const name = sec.readExternName();
+              const exportKind = kindOf(readSort(sec));
+              const item = lookUp(space, exportKind, sec.readU32Leb());
+              instance.exported[exportKind][name] = item;
+            }
+            space.instance.push(instance);
           } else {
-            throw new Error(`Nested component instantiation (kind 0x${kind.toString(16)}) unsupported`);
+            throw new Error(`Unsupported instance kind 0x${kind.toString(16)}`);
           }
+          break;
         }
-        break;
-      }
-      case 6: {
-        // alias
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+        case 6: {
+          // alias
           const sort = readSort(sec);
           const target = sec.readByte();
+          const index = sec.readU32Leb();
           if (target === 0x00) {
-            // component instance export
-            const instIdx = sec.readU32Leb();
-            const name = sec.readName();
-            const inst = compInstances[instIdx];
-            if (sort.kind === "type") {
-              compTypes.push(inst?.exportedTypes?.[name] ?? inst?.typeDef?.exportedTypes?.[name]);
-            } else if (sort.kind === "func") {
-              const funcType = inst?.typeDef?.exportedFuncs?.[name] ?? null;
-              const holder = inst?.holders?.[name] ?? {
-                fn: inst?.exports?.[name] ?? null,
-                type: funcType,
-              };
-              compFuncs.push(holder);
-            } else if (sort.kind === "instance") {
-              compInstances.push(inst?.exports?.[name]);
-            }
+            const kind = kindOf(sort);
+            const item = lookUp(lookUp(space, "instance", index).exported, kind, sec.readName());
+            space[kind].push(item);
           } else if (target === 0x01) {
-            // core instance export
-            const coreInstIdx = sec.readU32Leb();
-            const name = sec.readName();
-            const item = coreInstances[coreInstIdx].exports[name];
-            if (sort.kind === "func") coreFuncs.push(item);
-            else if (sort.kind === "table") coreTables.push(item);
-            else if (sort.kind === "memory") coreMemories.push(item);
-            else if (sort.kind === "global") coreGlobals.push(item);
+            const item = coreInstances[index].exports[sec.readName()];
+            if (!core[sort.kind]) throw new Error(`Unsupported core alias: ${sort.kind}`);
+            core[sort.kind].push(item);
           } else if (target === 0x02) {
-            const depth = sec.readU32Leb();
-            const idx = sec.readU32Leb();
-            const scope = outerScopes[depth];
-            if (sort.kind === "type") compTypes.push(scope.types[idx]);
-            else if (sort.kind === "instance") compInstances.push(scope.instances[idx]);
+            const kind = kindOf(sort);
+            space[kind].push(lookUp(scopes[index].space, kind, sec.readU32Leb()));
           } else {
             throw new Error(`Unsupported alias target 0x${target.toString(16)}`);
           }
+          break;
         }
-        break;
-      }
-      case 7: {
-        // type
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
-          compTypes.push(parseDefType(sec, compTypes, outerScopes));
-        }
-        break;
-      }
-      case 8: {
-        // canon
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+        case 7:
+          space.type.push(parseDefType(sec, space.type, scopes));
+          break;
+        case 8: {
+          // canonical function
           const op = sec.readByte();
           const sub = sec.readByte();
+          const index = sec.readU32Leb();
           if (op === 0x00 && sub === 0x00) {
-            // canon lift
-            const coreFuncIdx = sec.readU32Leb();
-            const opts = readCanonOpts(sec);
-            const typeIdx = sec.readU32Leb();
-            const funcType = compTypes[typeIdx];
-            const mem = opts.memory !== null ? coreMemories[opts.memory] : null;
-            const realloc = opts.realloc !== null ? coreFuncs[opts.realloc] : null;
-            const postReturn = opts.postReturn !== null ? coreFuncs[opts.postReturn] : null;
-            const lifted = createCanonLift(coreFuncs[coreFuncIdx], funcType, mem, realloc, postReturn);
-            compFuncs.push({ fn: lifted, type: funcType });
+            const { memory, realloc, postReturn } = canonOptions(sec);
+            const type = space.type[sec.readU32Leb()];
+            space.func.push({ fn: createCanonLift(core.func[index], type, memory, realloc, postReturn), type });
           } else if (op === 0x01 && sub === 0x00) {
-            // canon lower
-            const compFuncIdx = sec.readU32Leb();
-            const opts = readCanonOpts(sec);
-            const holder = compFuncs[compFuncIdx];
-            const mem = opts.memory !== null ? coreMemories[opts.memory] : null;
-            const realloc = opts.realloc !== null ? coreFuncs[opts.realloc] : null;
-            const lowered = createCanonLower(holder, holder.type, mem, realloc);
-            coreFuncs.push(lowered);
+            const { memory, realloc } = canonOptions(sec);
+            const func = lookUp(space, "func", index);
+            core.func.push(createCanonLower(func, func.type, memory, realloc));
           } else {
             throw new Error(`Unsupported canon op 0x${op.toString(16)}/0x${sub.toString(16)}`);
           }
+          break;
         }
-        break;
-      }
-      case 10: {
-        // import
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+        case 10: {
+          // import
           const name = sec.readExternName();
-          const desc = readExternDesc(sec, compTypes);
-          compImports.push({ name, kind: desc.kind });
-          if (desc.kind === "instance") {
-            const instType = compTypes[desc.idx];
-            const supplied = imports[name] ?? {};
-            const missing = Object.keys(instType?.exportedFuncs ?? {}).find((fn) => !(fn in supplied));
-            if (missing) throw new Error(`This component needs ${name}, which this page does not provide`);
-            const holders = Object.create(null);
-            if (instType?.exportedFuncs) {
-              for (const [fnName, fnType] of Object.entries(instType.exportedFuncs)) {
-                holders[fnName] = {
-                  get fn() {
-                    return supplied[fnName];
-                  },
-                  type: fnType,
-                };
-              }
-            }
-            compInstances.push({
-              name,
-              typeDef: instType,
-              exportedTypes: instType?.exportedTypes ?? Object.create(null),
-              exports: supplied,
-              holders,
-            });
-          } else if (desc.kind === "type") {
-            compTypes.push(desc.bound === "eq" ? compTypes[desc.idx] : { kind: "resource", name });
-          } else {
-            throw new Error(`This component needs ${name}, which this page does not provide`);
-          }
+          const desc = readExternDesc(sec, space.type);
+          const item = supply(name, desc, space.type[desc.idx]);
+          space[desc.kind].push(item);
+          break;
         }
-        break;
-      }
-      case 11: {
-        // export
-        const count = sec.readU32Leb();
-        for (let i = 0; i < count; i++) {
+        case 11: {
+          // export
           const name = sec.readExternName();
-          const sort = readSort(sec);
-          const idx = sec.readU32Leb();
-          const hasDesc = sec.readByte();
-          if (hasDesc === 0x01) readExternDesc(sec, compTypes);
-          if (sort.kind === "instance") {
-            const inst = compInstances[idx];
-            compInstances.push(inst);
-            compExports[name] = inst.exports;
-          } else if (sort.kind === "func") {
-            const fnHolder = compFuncs[idx];
-            compFuncs.push(fnHolder);
-            compExports[name] = fnHolder.fn;
-          } else if (sort.kind === "type") {
-            const ty = compTypes[idx];
-            compTypes.push(ty);
-          }
+          const kind = kindOf(readSort(sec));
+          const item = lookUp(space, kind, sec.readU32Leb());
+          if (sec.readByte() === 0x01) readExternDesc(sec, space.type);
+          result.exported[kind][name] = item;
+          space[kind].push(item);
+          break;
         }
-        break;
+        default:
+          throw new Error(`Unsupported component section ${sectionId}`);
       }
-      default:
-        break;
     }
   }
-
-  return {
-    exports: compExports,
-    imports: compImports,
-    memories: coreMemories,
-    memoryBytes() {
-      let total = 0;
-      for (const m of coreMemories) total += m.buffer.byteLength;
-      return total;
-    },
-  };
+  return result;
 }

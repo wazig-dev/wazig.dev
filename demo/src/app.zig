@@ -10,7 +10,6 @@ pub const App = @This();
 pub const Command = union(enum) {
     /// Load a component, then answer with `loaded` or `failed`.
     load_gallery: struct { id: u32, name: []const u8 },
-    load_registry: struct { id: u32, reference: []const u8 },
     /// Compile, load what comes out, then answer in the same way.
     compile: struct { id: u32, source: []const u8 },
     /// Let the visitor choose .wasm files.
@@ -69,7 +68,7 @@ pub const gallery = [_]GalleryItem{
     .{ .name = "prism", .title = "Prism", .summary = "Splits the selected visual into colors", .effect = true },
 };
 
-pub const Origin = union(enum) { gallery: u8, registry, file, compiled };
+pub const Origin = union(enum) { gallery: u8, file, compiled };
 
 /// A component that is running.
 pub const Visual = struct {
@@ -135,7 +134,7 @@ pub const Layer = struct {
 
 const Pending = struct { id: u32, origin: Origin, label: []const u8, replaces: u32 = 0 };
 
-pub const Tab = enum { layers, gallery, registry, compile };
+pub const Tab = enum { layers, gallery, compile };
 
 pub const Compiler = struct {
     state: State = .idle,
@@ -188,7 +187,6 @@ tab: Tab = .gallery,
 dropping: bool = false,
 sent_layout: ?struct { f32, bool } = null,
 
-reference: ui.TextBuffer = .{},
 source: ui.TextBuffer = .{},
 compiler: Compiler = .{},
 /// The component that compiling replaces; 0 adds a new one.
@@ -213,7 +211,6 @@ pub fn deinit(app: *App) void {
     app.pending.deinit(app.gpa);
     app.status.text.deinit(app.gpa);
     app.compiler.errors.deinit(app.gpa);
-    app.reference.deinit();
     app.source.deinit();
 }
 
@@ -251,14 +248,6 @@ pub fn addGallery(app: *App, index: usize) void {
     const item = gallery[index];
     const id = app.expect(.{ .gallery = @intCast(index) }, item.title, 0) catch return;
     app.send(.{ .load_gallery = .{ .id = id, .name = item.name } });
-}
-
-pub fn addRegistry(app: *App) void {
-    const reference = std.mem.trim(u8, app.reference.text(), " \t\r\n");
-    if (reference.len == 0) return app.problem("Enter a reference, such as ghcr.io/owner/component:1.0", .{});
-    const id = app.expect(.registry, reference, 0) catch return;
-    app.say("Loading {s}", .{reference});
-    app.send(.{ .load_registry = .{ .id = id, .reference = reference } });
 }
 
 /// Changes made while it is busy stay noted, and compile after that.

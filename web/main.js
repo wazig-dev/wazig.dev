@@ -3,7 +3,6 @@
 import { start } from "../demo/nanoui.js";
 import { Compiler } from "./compiler.js";
 import { Components } from "./components.js";
-import { pull } from "./oci.js";
 
 const section = document.getElementById("demo");
 const canvas = document.getElementById("demo-canvas");
@@ -40,7 +39,6 @@ async function add(id, bytes) {
 
 const commands = {
   load_gallery: ({ id, name }) => add(id, download(at(`components/${name}.wasm`)).then(async (r) => new Uint8Array(await r.arrayBuffer()))),
-  load_registry: ({ id, reference }) => add(id, pull(reference, document.baseURI)),
   open_source: async ({ id, name }) => {
     try {
       await demo.opened(id, await (await download(at(`components/${name}.zig`))).text());

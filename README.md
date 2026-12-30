@@ -1,6 +1,6 @@
 # wazig.dev
 
-The source of <https://wazig.dev/>. The front page is a live demo: a WebAssembly component draws "wazig" in electric arcs, and visitors can add more visuals from a gallery, a file, or an OCI registry, or write them in Zig and compile them in the browser.
+The source of <https://wazig.dev/>. The front page is a live demo: a WebAssembly component draws "wazig" in electric arcs, and visitors can add more visuals from a gallery or a file, or write them in Zig and compile them in the browser.
 
 Everything is built with [wazig](https://github.com/wazig-dev/wazig).
 
@@ -16,7 +16,7 @@ just serve      # http://127.0.0.1:8000/
 
 `just compiler` takes a few minutes. Without it, everything works except the Compile tab.
 
-If you have an older wazig, [uninstall it first](https://github.com/wazig-dev/wazig/blob/v1.0.0-beta.2/doc/installation.md#upgrading), or set `WAZIG` to the path of the right one. `just` lists the other recipes.
+If you have an older wazig, [uninstall it first](https://github.com/wazig-dev/wazig/blob/main/doc/installation.md#upgrading), or set `WAZIG` to the path of the right one. `just` lists the other recipes.
 
 ## How it works
 
@@ -37,7 +37,13 @@ Open the Compile tab on the site, or copy [`components/harmonograph.zig`](compon
 - `renderVector` returns shapes for one frame.
 - `renderPixels` returns a picture for one frame.
 
-It can be loaded from any OCI registry that lets web pages download from it. GHCR does not, so the site keeps copies of the components that [`components/registry.zon`](components/registry.zon) lists. To add one, open a pull request that adds its name, tag, and digest.
+Other languages work too. Wazig helps to build these visuals in [Python](https://github.com/cataggar/cpython/tree/visuals-python) and [.NET](https://github.com/cataggar/dotnet-runtime/tree/visuals-dotnet). To try them, download the components, then drag and drop the two `.wasm` files onto the demo:
+
+```sh
+ghr install wazig-dev/zabt
+zabt oci pull ghcr.io/wazig-dev/visuals-python:0.1.1
+zabt oci pull ghcr.io/wazig-dev/visuals-dotnet:0.1.0
+```
 
 ## Publishing
 
