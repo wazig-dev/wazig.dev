@@ -1,6 +1,6 @@
 # Common tasks for wazig.dev. `just` lists them.
 
-wazig_version := "1.0.0-beta.2"
+wazig_version := "1.0.0-beta.3"
 wazig := env("WAZIG", "wazig")
 port := "8000"
 
@@ -24,11 +24,6 @@ serve: _wazig
 # Build wazigi for browsers into .compiler, so that the page can compile
 compiler: _wazig
     WAZIG="{{ wazig }}" sh scripts/build-compiler.sh {{ wazig_version }}
-
-# Download the components of components/registry.zon into .oci
-mirror: _wazig
-    rm -rf .oci
-    "{{ wazig }}" build mirror -- .oci
 
 # Run the unit tests and the script tests
 test: _wazig
@@ -60,7 +55,7 @@ publish +args:
 
 # Delete everything that was built
 clean:
-    rm -rf .zig-cache zig-out .cache .compiler .oci
+    rm -rf .zig-cache zig-out .cache .compiler
 
 # Stop early, with a useful message, if wazig is missing or another version.
 _wazig:

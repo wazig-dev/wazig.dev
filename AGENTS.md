@@ -23,7 +23,7 @@ wazig.dev is built with `wazig`. The front page is a live demo of WebAssembly co
 | `app/` | The HTML pages, rendered at build time with merjs |
 | `demo/` | The demo's interface: a nanoui app |
 | `components/`, `wit/` | Visual components in Zig, and the interface they implement |
-| `web/` | JavaScript that connects the demo to components, registries, and the compiler |
+| `web/` | JavaScript that connects the demo to components and the compiler |
 | `tools/` | Build tools in Zig |
 | `scripts/` | Shell scripts for publishing and checks |
 | `tests/` | Browser tests |

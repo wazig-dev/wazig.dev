@@ -3,10 +3,9 @@
 zig-out/
 zig-pkg/
 
-# Downloaded or built inputs: `just compiler`, `just mirror`
+# Downloaded or built inputs: `just compiler`
 .cache/
 .compiler/
-.oci/
 
 # Browser tests
 node_modules/

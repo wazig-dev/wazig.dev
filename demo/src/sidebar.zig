@@ -1,4 +1,4 @@
-//! The sidebar: what is on the stage, and three ways to add more.
+//! The sidebar: what is on the stage, and two ways to add more.
 const std = @import("std");
 const ui = @import("nanoui").ui;
 const App = @import("app.zig");
@@ -29,7 +29,6 @@ pub fn view(app: *App, c: *ui.Context, width: f32, beside: bool) void {
     switch (app.tab) {
         .layers => layers(app, c, inner),
         .gallery => galleryTab(app, c, inner),
-        .registry => registry(app, c, inner),
         .compile => compile(app, c, inner),
     }
     content.end();
@@ -37,7 +36,7 @@ pub fn view(app: *App, c: *ui.Context, width: f32, beside: bool) void {
 }
 
 const tab_names = [_]struct { App.Tab, []const u8 }{
-    .{ .gallery, "Gallery" }, .{ .registry, "OCI" }, .{ .compile, "Compile" }, .{ .layers, "Layers" },
+    .{ .gallery, "Gallery" }, .{ .compile, "Compile" }, .{ .layers, "Layers" },
 };
 
 fn tabs(app: *App, c: *ui.Context, width: f32) void {
@@ -95,15 +94,6 @@ fn galleryTab(app: *App, c: *ui.Context, width: f32) void {
         }
     }
     if (ui.button(c, "Choose a .wasm file", .{ .width = .{ .px = width } }).clicked) app.send(.{ .pick_file = .{} });
-}
-
-fn registry(app: *App, c: *ui.Context, width: f32) void {
-    note(c, "Load a component from an OCI registry.");
-    const field = ui.textField(c, &app.reference, .{ .placeholder = "ghcr.io/owner/component:1.0", .width = .{ .px = width }, .size = 13 });
-    const button = ui.button(c, "Load", .{ .variant = .primary, .width = .{ .px = width } });
-    if (field.submitted or button.clicked) app.addRegistry();
-    note(c, "Most registries, GHCR among them, do not let web pages download from them. This site keeps copies of some components from GHCR. Other registries work if they allow it.");
-    note(c, "The component has to export wazig:visual/source or knots:visual/source.");
 }
 
 fn compile(app: *App, c: *ui.Context, width: f32) void {
@@ -223,7 +213,6 @@ fn layers(app: *App, c: *ui.Context, width: f32) void {
 fn originName(origin: App.Origin) []const u8 {
     return switch (origin) {
         .gallery => "From the gallery",
-        .registry => "From a registry",
         .file => "From a file",
         .compiled => "Compiled here",
     };

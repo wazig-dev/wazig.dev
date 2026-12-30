@@ -19,7 +19,6 @@ pub fn build(b: *std.Build) void {
     addComponents(b, site, test_step, browser_tests);
     addDemo(b, site, test_step);
     addCompiler(b, site);
-    addMirror(b, site, test_step);
 }
 
 /// The HTML pages, and the files they use.
@@ -163,28 +162,6 @@ fn addDemo(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
 /// says that this build has no compiler.
 fn addCompiler(b: *std.Build, site: Site) void {
     if (exists(b, ".compiler/stamp")) _ = site.addCopyDirectory(b.path(".compiler"), "compiler", .{ .exclude_extensions = &.{"stamp"} });
-}
-
-/// Copies of components from GHCR, if `just mirror` has made them.
-fn addMirror(b: *std.Build, site: Site, test_step: *std.Build.Step) void {
-    if (exists(b, ".oci/index.json")) {
-        _ = site.addCopyDirectory(b.path(".oci"), "oci", .{});
-    } else {
-        _ = site.add("oci/index.json", "{ \"components\": [] }\n");
-    }
-
-    const module = b.createModule(.{
-        .root_source_file = b.path("tools/mirror.zig"),
-        .target = b.graph.host,
-        .optimize = .safe,
-    });
-    const mirror = b.addExecutable(.{ .name = "mirror", .root_module = module });
-    test_step.dependOn(&mirror.step);
-    const run = b.addRunArtifact(mirror);
-    run.addFileArg(b.path("components/registry.zon"));
-    run.addPassthruArgs();
-    b.step("mirror", "Download the components of components/registry.zon").dependOn(&run.step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module })).step);
 }
 
 fn exists(b: *std.Build, path: []const u8) bool {

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
@@ -146,6 +145,40 @@ test("a component file can be dropped, and other files are explained @preview", 
   expect((await state(page)).layers).toHaveLength(2);
 });
 
+// Composes a visual and an effect into one component, as `wac` would.
+function compose(visual, effect) {
+  const u32 = (n) => (n < 128 ? [n] : [(n & 127) | 128, ...u32(n >>> 7)]);
+  const name = (text) => [...u32(text.length), ...Buffer.from(text)];
+  const section = (id, bytes) => Buffer.concat([Buffer.from([id, ...u32(bytes.length)]), Buffer.from(bytes)]);
+  const types = "wazig:visual/types@0.1.0";
+  const source = "wazig:visual/source@0.1.0";
+  // The visual starts with the type of `types` and its import. The same go here.
+  let end = 8;
+  for (let i = 0; i < 2; i++) {
+    let size = 0;
+    let shift = 0;
+    end += 1;
+    do size |= (visual[end] & 127) << shift, (shift += 7); while (visual[end++] & 128);
+    end += size;
+  }
+  return Buffer.concat([
+    visual.subarray(0, end), // instance 0: types
+    section(4, visual),
+    section(4, effect),
+    section(5, [1, 0, 0, 1, ...name(types), 5, 0]), // instance 1: the visual
+    section(6, [1, 5, 0, 1, ...name(source)]), // instance 2: its source
+    section(5, [1, 0, 1, 2, ...name(types), 5, 0, ...name("wazig:visual/upstream@0.1.0"), 5, 2]), // instance 3: the effect
+    section(6, [1, 5, 0, 3, ...name(source)]), // instance 4: its source
+    section(11, [1, 0, ...name(source), 5, 4, 0]),
+  ]);
+}
+
+test("a composed component draws what the components in it make together", async ({ page }) => {
+  await open(page);
+  await dropFiles(page, [{ name: "composed.wasm", bytes: compose(component("electric"), component("kaleidoscope")) }]);
+  await until(page, ({ layers }) => layers[1]?.title === "Kaleidoscope" && layers[1].shapes > 1000);
+});
+
 test("a component that hangs or crashes is removed, and the rest goes on", async ({ page }) => {
   await open(page);
   await dropFiles(page, [{ name: "crash.wasm", bytes: fixture("crash") }]);
@@ -159,74 +192,6 @@ test("a component that hangs or crashes is removed, and the rest goes on", async
   const { layers, clock } = await state(page);
   expect(layers.map(({ title }) => title)).toEqual(["Electric wazig", "Harmonograph"]);
   await until(page, (now) => now.clock > clock + 0.2);
-});
-
-const digest = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-
-async function loadReference(page, reference) {
-  await click(page, "OCI");
-  const field = await find(page, "ghcr.io/owner/component:1.0");
-  await page.mouse.click(field.x, field.y);
-  await until(page, ({ typing }) => typing);
-  await page.keyboard.insertText(reference);
-  await click(page, "Load");
-}
-
-test("a component that this site keeps a copy of loads from an OCI reference @preview", async ({ page }) => {
-  const wasm = component("harmonograph");
-  const entry = { name: "ghcr.io/example/harmonograph", tag: "1.0", digest: digest(Buffer.from("manifest")), layer: digest(wasm), file: "copy.wasm" };
-  await page.route("**/oci/index.json", (route) => route.fulfill({ json: { components: [entry] } }));
-  await page.route("**/oci/copy.wasm", (route) => route.fulfill({ body: wasm }));
-  await open(page);
-  await loadReference(page, "ghcr.io/example/harmonograph:1.0");
-  await until(page, ({ layers }) => layers[1]?.title === "Harmonograph");
-});
-
-test("a registry that blocks web pages is explained", async ({ page }) => {
-  await page.route("https://ghcr.io/**", (route) => route.abort());
-  await open(page);
-  await loadReference(page, "ghcr.io/example/other:1.0");
-  await until(page, ({ problem, status }) => problem && status.includes("ghcr.io does not let web pages download from it"));
-});
-
-// A registry that allows web pages, and wants a token first.
-async function serveRegistry(page, wasm, served = wasm) {
-  const manifest = JSON.stringify({
-    schemaVersion: 2,
-    mediaType: "application/vnd.oci.image.manifest.v1+json",
-    layers: [{ mediaType: "application/wasm", digest: digest(wasm), size: wasm.length }],
-  });
-  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization", "access-control-expose-headers": "www-authenticate" };
-  await page.route("https://registry.test/**", (route) => {
-    const request = route.request();
-    const { pathname, searchParams } = new URL(request.url());
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (pathname === "/token") {
-      const right = searchParams.get("scope") === "repository:team/visual:pull" && searchParams.get("service") === "test";
-      return route.fulfill({ status: right ? 200 : 400, headers: cors, json: { token: "abc" } });
-    }
-    if (request.headers().authorization !== "Bearer abc") {
-      return route.fulfill({ status: 401, headers: { ...cors, "www-authenticate": 'Bearer realm="https://registry.test/token",service="test"' } });
-    }
-    if (pathname === "/v2/team/visual/manifests/2") return route.fulfill({ headers: cors, body: manifest });
-    if (pathname === `/v2/team/visual/blobs/${digest(wasm)}`) return route.fulfill({ headers: cors, body: served });
-    return route.fulfill({ status: 404, headers: cors });
-  });
-}
-
-test("a registry that allows web pages works directly", async ({ page }) => {
-  await serveRegistry(page, component("harmonograph"));
-  await open(page);
-  await loadReference(page, "oci://registry.test/team/visual:2");
-  await until(page, ({ layers }) => layers[1]?.title === "Harmonograph");
-});
-
-test("a component that does not match its digest is refused", async ({ page }) => {
-  await serveRegistry(page, component("harmonograph"), component("plasma"));
-  await open(page);
-  await loadReference(page, "registry.test/team/visual:2");
-  await until(page, ({ problem, status }) => problem && status.includes("does not match its digest"));
-  expect((await state(page)).layers).toHaveLength(1);
 });
 
 test("source compiles in the browser, and errors keep the last good one @preview", async ({ page, browserName }) => {
@@ -329,7 +294,7 @@ test.describe("without JavaScript", () => {
   test("the page still says what wazig is and how to install it @preview", async ({ page }) => {
     await page.goto("./");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wazig");
-    await expect(page.locator("pre")).toContainText(/^ghr install wazig-dev\/wazig@v/);
+    await expect(page.locator("pre").first()).toHaveText("ghr install wazig-dev/wazig");
     await expect(page.locator(".noscript")).toBeVisible();
   });
 });

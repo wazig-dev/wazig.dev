@@ -28,7 +28,7 @@ jobs:
         with:
           ghr-version: v0.11.1
           tools: |
-            wazig-dev/wazig@v1.0.0-beta.2
+            wazig-dev/wazig@v1.0.0-beta.3
             casey/just@1.59.0
             cataggar/nodejs@v26.13.1
 
@@ -51,9 +51,6 @@ jobs:
 
       - name: Build the compiler for browsers
         run: just compiler
-
-      - name: Copy components from GHCR
-        run: just mirror
 
       - name: Run the unit tests
         run: just test

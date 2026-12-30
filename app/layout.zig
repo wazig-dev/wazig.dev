@@ -3,10 +3,9 @@ const std = @import("std");
 const mer = @import("mer");
 const config = @import("config.zig");
 
-/// The demo loads WebAssembly, and fetches components from any registry a
-/// visitor names. Everything else comes from this site.
+/// The demo compiles WebAssembly. Everything comes from this site.
 const content_security_policy =
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; " ++
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; " ++
     "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 pub fn wrap(allocator: std.mem.Allocator, path: []const u8, body: []const u8, meta: mer.Meta) []const u8 {

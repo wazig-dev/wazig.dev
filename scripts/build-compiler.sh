@@ -24,6 +24,12 @@ if [ ! -d "$source" ]; then
     mv "$source.part" "$source"
 fi
 
+# 1.0.0-beta.3 only compiles for 64-bit hosts without this. Later versions may
+# not need it, and then it changes nothing.
+funcgen=$source/src/codegen/llvm/FuncGen.zig
+sed 's/for (0\.\.parts_len) |i|/for (0..@intCast(parts_len)) |i|/' "$funcgen" >"$funcgen.new"
+mv "$funcgen.new" "$funcgen"
+
 echo "build-compiler: building wazigi $version, which takes a few minutes"
 (
     cd "$source"
