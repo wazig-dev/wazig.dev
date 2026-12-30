@@ -30,7 +30,7 @@ const text = (error) => {
 async function load({ id, bytes }) {
   postMessage({ type: "enter", id });
   try {
-    const { exports } = await instantiateComponent(bytes, imports);
+    const { exports, imported } = await instantiateComponent(bytes, imports);
     const name = Object.keys(exports).find((key) => SOURCE.test(key));
     if (!name) throw new Error("This component is not a visual: it does not export wazig:visual/source");
     const source = exports[name];
@@ -44,7 +44,8 @@ async function load({ id, bytes }) {
         name: info.id,
         title: info.title,
         summary: info.summary,
-        effect: info.role === 1,
+        // An effect that is composed with a visual needs none below it.
+        effect: info.role === 1 && UPSTREAMS.some((name) => imported.includes(name)),
         pixels: visual.pixels,
         size: bytes.byteLength,
         params: info.params.map((p) => ({ name: p.name, min: p["min-val"], max: p["max-val"], default: p["default-val"], step: p.step })),
